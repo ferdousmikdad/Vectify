@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Vectify</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #1e1e1e;
+    --surface:  #2c2c2c;
+    --border:   #3a3a3a;
+    --accent:   #18a0fb;
+    --accent-h: #0d8ce0;
+    --text:     #e8e8e8;
+    --text-dim: #888;
+    --danger:   #f24822;
+    --success:  #1bc47d;
+    --radius:   6px;
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 12px;
+    background: var(--bg);
+    color: var(--text);
+    padding: 14px 16px 16px;
+    line-height: 1.5;
+    user-select: none;
+  }
+
+  h1 {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  h1 .logo { font-size: 17px; }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 0 0 12px; }
+
+  /* ── Drop zone ── */
+  #drop-zone {
+    position: relative;
+    width: 100%;
+    height: 158px;
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+    overflow: hidden;
+    margin-bottom: 11px;
+  }
+  #drop-zone:hover,
+  #drop-zone.drag-over { border-color: var(--accent); background: rgba(24,160,251,.07); }
+  .hint { color: var(--text-dim); text-align: center; pointer-events: none; }
+  .hint svg { opacity: .45; margin-bottom: 5px; }
+  .hint p { font-size: 11px; }
+  .hint strong { color: var(--text); font-weight: 500; }
+  #preview-img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; display: none; padding: 4px;
+  }
+  #preview-img.visible { display: block; }
+  #file-input { display: none; }
+
+  /* ── Palette strip ── */
+  #palette {
+    display: none;
+    gap: 4px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  #palette.visible { display: flex; }
+  .swatch {
+    width: 20px; height: 20px;
+    border-radius: 3px;
+    border: 1px solid rgba(255,255,255,.1);
+    flex-shrink: 0;
+  }
+
+  /* ── Controls ── */
+  .controls { display: flex; flex-direction: column; gap: 9px; margin-bottom: 11px; }
+  .ctrl-row { display: flex; flex-direction: column; gap: 3px; }
+  .ctrl-header { display: flex; justify-content: space-between; align-items: center; }
+  .ctrl-header label {
+    font-size: 10px; font-weight: 600; color: var(--text-dim);
+    text-transform: uppercase; letter-spacing: .06em;
+  }
+  .ctrl-header .val { font-size: 11px; color: var(--text); min-width: 26px; text-align: right; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 3px;
+    background: var(--border); border-radius: 2px; outline: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 13px; height: 13px;
+    border-radius: 50%; background: var(--accent); cursor: pointer; transition: transform .1s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.25); }
+
+  /* ── Buttons ── */
+  .btn-row { display: flex; gap: 7px; margin-bottom: 10px; }
+  button {
+    flex: 1; height: 32px;
+    border: none; border-radius: var(--radius);
+    font-size: 12px; font-weight: 500; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    transition: background .15s, opacity .15s, transform .1s;
+    letter-spacing: .01em;
+  }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .38; cursor: not-allowed; transform: none; }
+  #btn-trace { background: var(--accent); color: #fff; flex: 2; }
+  #btn-trace:hover:not(:disabled) { background: var(--accent-h); }
+  #btn-clear {
+    background: var(--surface); color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+  #btn-clear:hover:not(:disabled) { color: var(--text); border-color: #555; }
+
+  /* ── Status ── */
+  #status { font-size: 11px; min-height: 16px; display: flex; align-items: center; gap: 5px; }
+  #status.hidden { visibility: hidden; }
+  #status.error   { color: var(--danger); }
+  #status.success { color: var(--success); }
+  #status.loading { color: var(--text-dim); }
+  .spinner {
+    width: 11px; height: 11px;
+    border: 2px solid var(--border); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .7s linear infinite; flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #prog-wrap {
+    width: 100%; height: 3px; background: var(--border);
+    border-radius: 2px; overflow: hidden; margin-top: 7px; display: none;
+  }
+  #prog-wrap.visible { display: block; }
+  #prog-bar { height: 100%; background: var(--accent); border-radius: 2px; width: 0%; transition: width .15s; }
+
+  .info { font-size: 10px; color: var(--text-dim); text-align: center; padding-top: 3px; }
+</style>
+</head>
+<body>
+
+<h1><span class="logo">⬡</span> Vectify</h1>
+<hr />
+
+<!-- Drop Zone -->
+<div id="drop-zone" role="button" tabindex="0">
+  <div class="hint" id="drop-hint">
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <rect x="3" y="3" width="18" height="18" rx="2"/>
+      <circle cx="8.5" cy="8.5" r="1.5"/>
+      <path d="M21 15l-5-5L5 21"/>
+    </svg>
+    <p><strong>Click or drag</strong> an image here</p>
+    <p>PNG · JPG · WebP</p>
+  </div>
+  <img id="preview-img" alt="Preview" />
+</div>
+<input type="file" id="file-input" accept="image/png,image/jpeg,image/webp" />
+
+<!-- Palette preview (shown after trace) -->
+<div id="palette"></div>
+
+<!-- Controls -->
+<div class="controls">
+
+  <div class="ctrl-row">
+    <div class="ctrl-header">
+      <label>Colors</label>
+      <span class="val" id="val-colors">8</span>
+    </div>
+    <input type="range" id="ctrl-colors" min="2" max="16" step="1" value="8" />
+  </div>
+
+  <div class="ctrl-row">
+    <div class="ctrl-header">
+      <label>Smoothing</label>
+      <span class="val" id="val-smoothing">0.40</span>
+    </div>
+    <input type="range" id="ctrl-smoothing" min="0" max="100" value="40" />
+  </div>
+
+  <div class="ctrl-row">
+    <div class="ctrl-header">
+      <label>Simplify</label>
+      <span class="val" id="val-simplify">1.5</span>
+    </div>
+    <input type="range" id="ctrl-simplify" min="1" max="80" value="15" />
+  </div>
+
+  <div class="ctrl-row">
+    <div class="ctrl-header">
+      <label>Max Size (px)</label>
+      <span class="val" id="val-maxsize">512</span>
+    </div>
+    <input type="range" id="ctrl-maxsize" min="128" max="1024" step="128" value="512" />
+  </div>
+
+</div>
+
+<!-- Buttons -->
+<div class="btn-row">
+  <button id="btn-clear">Clear</button>
+  <button id="btn-trace" disabled>
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+      <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+      <path d="M2 17l10 5 10-5"/>
+      <path d="M2 12l10 5 10-5"/>
+    </svg>
+    Trace Image
+  </button>
+</div>
+
+<div id="status" class="hidden">
+  <span class="spinner" id="spinner" style="display:none"></span>
+  <span id="status-text"></span>
+</div>
+<div id="prog-wrap"><div id="prog-bar"></div></div>
+<div class="info" id="info-row"></div>
+
+<!-- ═══════════════════════════════════════════════════════════════════
+     VECTIFY ENGINE
+     Full-color image tracer:
+       1. K-means++ color quantization
+       2. Per-color binary bitmap
+       3. Marching Squares contour extraction
+       4. Ramer-Douglas-Peucker simplification
+       5. Catmull-Rom → Cubic Bezier smoothing
+       6. Multi-color SVG output
+     All runs in the UI iframe — zero network requests.
+     ═══════════════════════════════════════════════════════════════════ -->
+<script>
+'use strict';
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let loadedImage = null;
+
+// ── DOM ───────────────────────────────────────────────────────────────────────
+const dropZone   = document.getElementById('drop-zone');
+const fileInput  = document.getElementById('file-input');
+const previewImg = document.getElementById('preview-img');
+const dropHint   = document.getElementById('drop-hint');
+const palette    = document.getElementById('palette');
+const btnTrace   = document.getElementById('btn-trace');
+const btnClear   = document.getElementById('btn-clear');
+const statusEl   = document.getElementById('status');
+const statusText = document.getElementById('status-text');
+const spinner    = document.getElementById('spinner');
+const progWrap   = document.getElementById('prog-wrap');
+const progBar    = document.getElementById('prog-bar');
+const infoRow    = document.getElementById('info-row');
+
+// ── Slider bindings ───────────────────────────────────────────────────────────
+function bindSlider(inputId, displayId, fmt) {
+  const inp = document.getElementById(inputId);
+  const disp = document.getElementById(displayId);
+  const update = () => (disp.textContent = fmt(inp.value));
+  inp.addEventListener('input', update);
+  update();
+}
+bindSlider('ctrl-colors',   'val-colors',   v => v);
+bindSlider('ctrl-smoothing','val-smoothing', v => (v / 100).toFixed(2));
+bindSlider('ctrl-simplify', 'val-simplify',  v => (v / 10).toFixed(1));
+bindSlider('ctrl-maxsize',  'val-maxsize',   v => v);
+
+// ── UI helpers ────────────────────────────────────────────────────────────────
+function setStatus(type, text) {
+  statusEl.className = type || '';
+  statusEl.classList.remove('hidden');
+  statusText.textContent = text;
+  spinner.style.display = type === 'loading' ? 'block' : 'none';
+}
+function clearStatus() { statusEl.className = 'hidden'; spinner.style.display = 'none'; }
+function setProgress(pct) {
+  progWrap.classList.toggle('visible', pct > 0 && pct < 100);
+  progBar.style.width = pct + '%';
+}
+function tick() { return new Promise(r => setTimeout(r, 0)); }
+
+// ── Image loading ─────────────────────────────────────────────────────────────
+function loadFile(file) {
+  if (!file || !file.type.startsWith('image/')) { setStatus('error', 'Unsupported file type.'); return; }
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    loadedImage = img;
+    previewImg.src = url;
+    previewImg.classList.add('visible');
+    dropHint.style.display = 'none';
+    btnTrace.disabled = false;
+    clearStatus();
+    palette.innerHTML = '';
+    palette.classList.remove('visible');
+    infoRow.textContent = `${img.naturalWidth} × ${img.naturalHeight} px`;
+  };
+  img.onerror = () => setStatus('error', 'Could not load image.');
+  img.src = url;
+}
+
+dropZone.addEventListener('click', () => fileInput.click());
+dropZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
+fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', ()  => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+
+btnClear.addEventListener('click', () => {
+  loadedImage = null;
+  previewImg.src = ''; previewImg.classList.remove('visible');
+  dropHint.style.display = '';
+  btnTrace.disabled = true;
+  clearStatus(); setProgress(0);
+  fileInput.value = '';
+  infoRow.textContent = '';
+  palette.innerHTML = ''; palette.classList.remove('visible');
+});
+
+// ── Trace button ──────────────────────────────────────────────────────────────
+btnTrace.addEventListener('click', async () => {
+  if (!loadedImage) return;
+  btnTrace.disabled = true;
+  btnClear.disabled = true;
+  setStatus('loading', 'Analyzing colors…');
+  setProgress(4);
+  palette.innerHTML = ''; palette.classList.remove('visible');
+  await tick();
+
+  try {
+    const opts = {
+      numColors:         parseInt(document.getElementById('ctrl-colors').value, 10),
+      smoothing:         parseInt(document.getElementById('ctrl-smoothing').value, 10) / 100,
+      simplifyTolerance: parseInt(document.getElementById('ctrl-simplify').value, 10) / 10,
+      maxSize:           parseInt(document.getElementById('ctrl-maxsize').value, 10),
+    };
+
+    const { svg, colors, pathCount, w, h } = await traceImage(loadedImage, opts, (pct, label) => {
+      setProgress(4 + pct * 90);
+      if (label) setStatus('loading', label);
+    });
+
+    setProgress(96);
+    await tick();
+
+    // Show palette swatches
+    palette.innerHTML = colors.map(hex =>
+      `<div class="swatch" style="background:${hex}" title="${hex}"></div>`
+    ).join('');
+    palette.classList.add('visible');
+
+    parent.postMessage({ pluginMessage: { type: 'insert-svg', svg, name: 'Vectify Trace' } }, '*');
+
+    setProgress(100);
+    setStatus('success', `${pathCount} paths · ${colors.length} colors · ${w}×${h}`);
+    infoRow.textContent = 'Inserted as editable vectors in Figma';
+  } catch (err) {
+    setStatus('error', 'Trace failed: ' + err.message);
+    setProgress(0);
+    console.error(err);
+  }
+
+  btnTrace.disabled = false;
+  btnClear.disabled = false;
+});
+
+window.onmessage = (e) => {
+  const msg = e.data.pluginMessage;
+  if (!msg) return;
+  if (msg.type === 'insert-success') { setProgress(100); setTimeout(() => setProgress(0), 1200); }
+  else if (msg.type === 'insert-error') { setStatus('error', 'Figma: ' + msg.message); setProgress(0); }
+};
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  VECTIFY TRACER ENGINE
+// ═══════════════════════════════════════════════════════════════════════════════
+
+async function traceImage(img, opts, onProgress) {
+  // ── 1. Render to canvas (downscale if needed) ──────────────────────────────
+  let { naturalWidth: ow, naturalHeight: oh } = img;
+  let w = ow, h = oh;
+  if (w > opts.maxSize || h > opts.maxSize) {
+    const s = opts.maxSize / Math.max(w, h);
+    w = Math.max(1, Math.round(w * s));
+    h = Math.max(1, Math.round(h * s));
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+  const imageData = ctx.getImageData(0, 0, w, h);
+
+  onProgress(0.04, 'Quantizing colors…');
+  await tick();
+
+  // ── 2. Extract pixels, mark transparent ───────────────────────────────────
+  const { rgb, isTransparent } = extractPixels(imageData, w, h);
+
+  // ── 3. K-means++ color quantization ───────────────────────────────────────
+  const k = opts.numColors;
+  const { labels, centroids } = await kmeansQuantize(rgb, isTransparent, w * h, k, (iter, maxIter) => {
+    onProgress(0.04 + 0.50 * (iter / maxIter), `Quantizing… (pass ${iter + 1}/${maxIter})`);
+  });
+
+  onProgress(0.55, 'Tracing paths…');
+  await tick();
+
+  // ── 4. Sort colors: most pixels first (background first → painted under) ──
+  const counts = new Uint32Array(k);
+  for (let i = 0; i < w * h; i++) {
+    if (!isTransparent[i]) counts[labels[i]]++;
+  }
+  const order = Array.from({ length: k }, (_, i) => i)
+    .filter(c => counts[c] > 0)
+    .sort((a, b) => counts[b] - counts[a]);
+
+  // ── 5. Per-color: bitmap → marching squares → simplify → smooth ───────────
+  const pathEls = [];
+  const usedColors = [];
+  const minArea = Math.max(3, (w * h) / 8000);
+
+  for (let ci = 0; ci < order.length; ci++) {
+    const colorIdx = order[ci];
+    const [r, g, b] = centroids[colorIdx];
+    const hex = rgbToHex(Math.round(r), Math.round(g), Math.round(b));
+
+    // Binary bitmap for this color
+    const bm = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      bm[i] = (!isTransparent[i] && labels[i] === colorIdx) ? 1 : 0;
+    }
+
+    // Marching squares
+    const loops = marchingSquares(bm, w, h);
+
+    // Collect valid, simplified path data strings
+    const ds = [];
+    for (const loop of loops) {
+      const simp = rdpClosed(loop, opts.simplifyTolerance);
+      if (simp.length < 3 || polygonArea(simp) < minArea) continue;
+      ds.push(opts.smoothing > 0.01
+        ? smoothPathD(simp, opts.smoothing)
+        : straightPathD(simp));
+    }
+
+    if (ds.length > 0) {
+      // All paths for this color in one <path> — evenodd handles self-intersection
+      pathEls.push(`<path d="${ds.join(' ')}" fill="${hex}" fill-rule="evenodd"/>`);
+      usedColors.push(hex);
+    }
+
+    onProgress(0.55 + 0.40 * (ci + 1) / order.length, `Tracing color ${ci + 1}/${order.length}…`);
+    await tick();
+  }
+
+  const svg = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">`,
+    ...pathEls.map(p => '  ' + p),
+    `</svg>`,
+  ].join('\n');
+
+  return { svg, colors: usedColors, pathCount: pathEls.length, w, h };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// extractPixels — RGBA imageData → packed Float32Array (r,g,b per pixel)
+// Transparent pixels (alpha < 128) are flagged and excluded from clustering.
+// ─────────────────────────────────────────────────────────────────────────────
+function extractPixels(imageData, w, h) {
+  const { data } = imageData;
+  const n = w * h;
+  const rgb = new Float32Array(n * 3);
+  const isTransparent = new Uint8Array(n);
+
+  for (let i = 0; i < n; i++) {
+    const a = data[i * 4 + 3];
+    if (a < 128) {
+      isTransparent[i] = 1;
+    } else {
+      rgb[i * 3]     = data[i * 4];
+      rgb[i * 3 + 1] = data[i * 4 + 1];
+      rgb[i * 3 + 2] = data[i * 4 + 2];
+    }
+  }
+  return { rgb, isTransparent };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// kmeansQuantize — k-means++ color clustering
+// Returns { labels: Uint8Array, centroids: [[r,g,b], …] }
+// ─────────────────────────────────────────────────────────────────────────────
+async function kmeansQuantize(rgb, isTransparent, n, k, onIter) {
+  const MAX_ITER = 18;
+
+  // ── K-means++ initialization ──────────────────────────────────────────────
+  // Build an index of non-transparent pixels for sampling
+  const validIdx = [];
+  for (let i = 0; i < n; i++) { if (!isTransparent[i]) validIdx.push(i); }
+  if (validIdx.length === 0) return { labels: new Uint8Array(n), centroids: [[0,0,0]] };
+
+  const rand = () => validIdx[Math.floor(Math.random() * validIdx.length)];
+
+  const centroids = [];
+  let fi = rand();
+  centroids.push([rgb[fi*3], rgb[fi*3+1], rgb[fi*3+2]]);
+
+  for (let c = 1; c < k; c++) {
+    // Use a subsample for distance computation (for speed on large images)
+    const step = Math.max(1, Math.floor(validIdx.length / 4000));
+    const sample = validIdx.filter((_, i) => i % step === 0);
+
+    let total = 0;
+    const dists = new Float32Array(sample.length);
+    for (let si = 0; si < sample.length; si++) {
+      const i = sample[si];
+      let minD = Infinity;
+      for (const ct of centroids) {
+        const dr = rgb[i*3] - ct[0], dg = rgb[i*3+1] - ct[1], db = rgb[i*3+2] - ct[2];
+        const d = dr*dr + dg*dg + db*db;
+        if (d < minD) minD = d;
+      }
+      dists[si] = minD;
+      total += minD;
+    }
+    // Weighted random pick
+    let r = Math.random() * total;
+    let chosen = sample[0];
+    for (let si = 0; si < sample.length; si++) {
+      r -= dists[si];
+      if (r <= 0) { chosen = sample[si]; break; }
+    }
+    centroids.push([rgb[chosen*3], rgb[chosen*3+1], rgb[chosen*3+2]]);
+  }
+
+  // ── Iteration ─────────────────────────────────────────────────────────────
+  const labels = new Uint8Array(n);
+
+  for (let iter = 0; iter < MAX_ITER; iter++) {
+    // Assignment
+    let changed = false;
+    for (let i = 0; i < n; i++) {
+      if (isTransparent[i]) continue;
+      let minD = Infinity, best = 0;
+      for (let c = 0; c < k; c++) {
+        const dr = rgb[i*3] - centroids[c][0];
+        const dg = rgb[i*3+1] - centroids[c][1];
+        const db = rgb[i*3+2] - centroids[c][2];
+        const d = dr*dr + dg*dg + db*db;
+        if (d < minD) { minD = d; best = c; }
+      }
+      if (labels[i] !== best) { labels[i] = best; changed = true; }
+    }
+
+    if (!changed) { onIter(MAX_ITER, MAX_ITER); break; }
+
+    // Update centroids
+    const sums   = centroids.map(() => [0.0, 0.0, 0.0]);
+    const counts = new Uint32Array(k);
+    for (let i = 0; i < n; i++) {
+      if (isTransparent[i]) continue;
+      const c = labels[i];
+      sums[c][0] += rgb[i*3];
+      sums[c][1] += rgb[i*3+1];
+      sums[c][2] += rgb[i*3+2];
+      counts[c]++;
+    }
+    for (let c = 0; c < k; c++) {
+      if (counts[c] > 0) {
+        centroids[c][0] = sums[c][0] / counts[c];
+        centroids[c][1] = sums[c][1] / counts[c];
+        centroids[c][2] = sums[c][2] / counts[c];
+      } else {
+        // Empty cluster — reinit to a random valid pixel
+        const ri = rand();
+        centroids[c] = [rgb[ri*3], rgb[ri*3+1], rgb[ri*3+2]];
+      }
+    }
+
+    onIter(iter + 1, MAX_ITER);
+    if (iter % 3 === 0) await tick();
+  }
+
+  return { labels, centroids };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// marchingSquares — binary bitmap → closed contour loops
+//
+// Bit layout: TL=8, TR=4, BR=2, BL=1
+// Edges:  0=top (cx+0.5,cy)  1=right (cx+1,cy+0.5)
+//         2=bottom (cx+0.5,cy+1)  3=left (cx,cy+0.5)
+// ─────────────────────────────────────────────────────────────────────────────
+function marchingSquares(bm, w, h) {
+  const SEGS = [
+    [],               // 0
+    [[2,3]],          // 1  BL
+    [[1,2]],          // 2  BR
+    [[1,3]],          // 3  BL+BR
+    [[0,1]],          // 4  TR
+    [[0,1],[2,3]],    // 5  BL+TR saddle
+    [[0,2]],          // 6  TR+BR
+    [[0,3]],          // 7  BL+BR+TR
+    [[0,3]],          // 8  TL
+    [[0,2]],          // 9  TL+BL
+    [[0,3],[1,2]],    // 10 TL+BR saddle
+    [[0,1]],          // 11 TL+BL+BR
+    [[1,3]],          // 12 TL+TR
+    [[1,2]],          // 13 TL+TR+BL
+    [[2,3]],          // 14 TL+TR+BR
+    [],               // 15
+  ];
+
+  function edgePt(cx, cy, e) {
+    switch (e) {
+      case 0: return [cx + 0.5, cy];
+      case 1: return [cx + 1,   cy + 0.5];
+      case 2: return [cx + 0.5, cy + 1];
+      case 3: return [cx,       cy + 0.5];
+    }
+  }
+
+  // Integer key — multiply coords by 2 so 0.5-steps become integers
+  function key(x, y) { return ((x * 2) | 0) * 100003 + ((y * 2) | 0); }
+
+  const segs   = [];
+  const ptMap  = new Map();
+
+  function reg(k, idx) {
+    let a = ptMap.get(k); if (!a) { a = []; ptMap.set(k, a); } a.push(idx);
+  }
+
+  for (let cy = 0; cy < h - 1; cy++) {
+    for (let cx = 0; cx < w - 1; cx++) {
+      const tl = bm[cy * w + cx];
+      const tr = bm[cy * w + cx + 1];
+      const bl = bm[(cy + 1) * w + cx];
+      const br = bm[(cy + 1) * w + cx + 1];
+      const c  = tl * 8 + tr * 4 + br * 2 + bl;
+
+      for (const [e1, e2] of SEGS[c]) {
+        const [ax, ay] = edgePt(cx, cy, e1);
+        const [bx, by] = edgePt(cx, cy, e2);
+        const idx = segs.length;
+        segs.push({ ax, ay, bx, by, used: false });
+        reg(key(ax, ay), idx);
+        reg(key(bx, by), idx);
+      }
+    }
+  }
+
+  const loops = [];
+
+  for (let si = 0; si < segs.length; si++) {
+    if (segs[si].used) continue;
+
+    const loop = [];
+    let idx = si;
+    let cx = segs[si].ax, cy = segs[si].ay;
+    const sk = key(cx, cy);
+
+    for (;;) {
+      const seg = segs[idx];
+      seg.used = true;
+      loop.push({ x: cx, y: cy });
+
+      const ka = key(seg.ax, seg.ay);
+      const useA = ka === key(cx, cy);
+      const nx = useA ? seg.bx : seg.ax;
+      const ny = useA ? seg.by : seg.ay;
+      const nk = key(nx, ny);
+
+      if (nk === sk && loop.length > 2) break;
+
+      const cands = ptMap.get(nk);
+      let nxt = -1;
+      if (cands) { for (const c of cands) { if (!segs[c].used) { nxt = c; break; } } }
+
+      if (nxt === -1) { loop.push({ x: nx, y: ny }); break; }
+      cx = nx; cy = ny; idx = nxt;
+    }
+
+    if (loop.length >= 3) loops.push(loop);
+  }
+
+  return loops;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// rdpClosed — Ramer-Douglas-Peucker for closed polylines
+// ─────────────────────────────────────────────────────────────────────────────
+function rdpClosed(pts, tol) {
+  const n = pts.length;
+  if (n <= 3) return pts;
+
+  // Rotate loop so the "sharpest" corner is the seam
+  let maxA = -1, seam = 0;
+  for (let i = 0; i < n; i++) {
+    const p = pts[(i - 1 + n) % n], c = pts[i], q = pts[(i + 1) % n];
+    const ax = c.x - p.x, ay = c.y - p.y;
+    const bx = q.x - c.x, by = q.y - c.y;
+    const a = Math.atan2(Math.abs(ax * by - ay * bx), ax * bx + ay * by);
+    if (a > maxA) { maxA = a; seam = i; }
+  }
+
+  const rot = [...pts.slice(seam), ...pts.slice(0, seam), pts[seam]];
+  const s = rdpOpen(rot, tol);
+  if (s.length > 1) s.pop();
+  return s;
+}
+
+function rdpOpen(pts, tol) {
+  if (pts.length <= 2) return pts.slice();
+  const a = pts[0], b = pts[pts.length - 1];
+  let maxD = 0, maxI = 1;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = ptLineDist(pts[i], a, b);
+    if (d > maxD) { maxD = d; maxI = i; }
+  }
+  if (maxD > tol) {
+    const L = rdpOpen(pts.slice(0, maxI + 1), tol);
+    const R = rdpOpen(pts.slice(maxI), tol);
+    return [...L.slice(0, -1), ...R];
+  }
+  return [a, b];
+}
+
+function ptLineDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  if (dx === 0 && dy === 0) return Math.hypot(p.x - a.x, p.y - a.y);
+  return Math.abs((p.x - a.x) * dy - (p.y - a.y) * dx) / Math.hypot(dx, dy);
+}
+
+function polygonArea(pts) {
+  let a = 0; const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    a += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
+  }
+  return Math.abs(a) / 2;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Path generation
+// ─────────────────────────────────────────────────────────────────────────────
+function straightPathD(pts) {
+  return pts.map((p, i) => `${i ? 'L' : 'M'}${f(p.x)} ${f(p.y)}`).join(' ') + ' Z';
+}
+
+function smoothPathD(pts, tension) {
+  const n = pts.length;
+  if (n < 3) return straightPathD(pts);
+  const t = tension / 3;
+  let d = `M${f(pts[0].x)} ${f(pts[0].y)}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n];
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % n];
+    const p3 = pts[(i + 2) % n];
+    const cp1x = p1.x + (p2.x - p0.x) * t, cp1y = p1.y + (p2.y - p0.y) * t;
+    const cp2x = p2.x - (p3.x - p1.x) * t, cp2y = p2.y - (p3.y - p1.y) * t;
+    d += ` C${f(cp1x)} ${f(cp1y)} ${f(cp2x)} ${f(cp2y)} ${f(p2.x)} ${f(p2.y)}`;
+  }
+  return d + ' Z';
+}
+
+// ── Utilities ─────────────────────────────────────────────────────────────────
+function f(n) { return parseFloat(n.toFixed(2)); }
+
+function rgbToHex(r, g, b) {
+  return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
+}
+</script>
+</body>
+</html>
